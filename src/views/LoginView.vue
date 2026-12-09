@@ -44,6 +44,26 @@
           <span class="btn-text">{{ loading ? '正在验证...' : '进入宝库' }}</span>
           <v-icon v-if="!loading" end class="btn-icon">mdi-arrow-right</v-icon>
         </v-btn>
+
+        <!-- 飞书一键登录（仅当后端已配置） -->
+        <template v-if="feishuEnabled">
+          <div class="divider">
+            <span class="divider-text">或</span>
+          </div>
+          <v-btn
+            block
+            size="large"
+            color="success"
+            variant="tonal"
+            class="feishu-btn"
+            rounded="lg"
+            @click="doFeishuLogin"
+          >
+            <v-icon start>mdi-wechat</v-icon>
+            飞书一键登录
+          </v-btn>
+          <div class="feishu-tip">浏览器已登录飞书？点此直接进入</div>
+        </template>
       </v-form>
 
       <div class="login-footer">
@@ -54,34 +74,51 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
+import { apiLogin, apiCheckAuth, apiFeishuLogin } from '../lib/api.js';
 
 const emit = defineEmits(['login-success']);
 const password = ref('');
 const loading = ref(false);
 const error = ref('');
+const feishuEnabled = ref(false);
+
+onMounted(async () => {
+  try {
+    const r = await apiCheckAuth();
+    if (r?.feishuEnabled) feishuEnabled.value = true;
+  } catch {}
+  // 飞书 OAuth 回跳后自动读取 cookie 里的 tv_token
+  const cookieT = document.cookie.match(/tv_token=([^;]+)/)?.[1];
+  const params = new URLSearchParams(window.location.search);
+  if (cookieT && params.get('feishu_ok')) {
+    localStorage.setItem('tv_token', cookieT);
+    emit('login-success', cookieT);
+    // 清理 URL
+    history.replaceState({}, '', window.location.pathname);
+  }
+});
 
 async function doLogin() {
   error.value = '';
   if (!password.value) return;
   loading.value = true;
   try {
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'login', password: password.value })
-    });
-    const data = await res.json();
-    if (data.ok && data.token) {
-      emit('login-success', data.token);
+    const result = await apiLogin(password.value);
+    if (result.ok && result.token) {
+      emit('login-success', result.token);
     } else {
-      error.value = data.error || '登录失败';
+      error.value = result.error || '登录失败';
     }
   } catch (e) {
-    error.value = '网络错误，请重试';
+    error.value = '登录失败，请重试';
   } finally {
     loading.value = false;
   }
+}
+
+function doFeishuLogin() {
+  apiFeishuLogin(); // 直接 window.location.href 跳转
 }
 </script>
 
@@ -202,5 +239,31 @@ async function doLogin() {
 }
 :deep(.v-field--focused .v-field__outline) {
   border-color: #6366f1 !important;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  margin: 20px 0 12px;
+}
+.divider::before, .divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(148,163,184,0.2);
+}
+.divider-text {
+  padding: 0 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+.feishu-btn {
+  font-weight: 600 !important;
+}
+.feishu-tip {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 6px;
 }
 </style>

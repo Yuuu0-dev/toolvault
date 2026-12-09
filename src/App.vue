@@ -11,46 +11,35 @@
 import { ref, onMounted } from 'vue';
 import LoginView from './views/LoginView.vue';
 import MainView from './views/MainView.vue';
+import { apiCheckAuth, apiLogout } from './lib/api.js';
 
 const authenticated = ref(false);
 const token = ref('');
 
-// 从 localStorage 恢复 token
+// 从 localStorage 恢复认证状态
 onMounted(async () => {
-  const saved = localStorage.getItem('tv_token');
-  if (saved) {
-    try {
-      const res = await fetch('/api/auth', {
-        headers: { 'Authorization': `Bearer ${saved}` }
-      });
-      if (res.ok) {
-        authenticated.value = true;
-        token.value = saved;
-      } else {
-        localStorage.removeItem('tv_token');
-      }
-    } catch {
-      localStorage.removeItem('tv_token');
-    }
+  // 飞书 OAuth 回跳时 token 在 cookie 里，LoginView 已处理；这里兜底
+  const storedTok = localStorage.getItem('tv_token');
+  if (storedTok) {
+    token.value = storedTok;
+    authenticated.value = true;
+    return;
+  }
+  const check = await apiCheckAuth();
+  if (check.authenticated) {
+    authenticated.value = true;
+    token.value = storedTok || 'local';
   }
 });
 
 function onLoginSuccess(t) {
   token.value = t;
   authenticated.value = true;
-  localStorage.setItem('tv_token', t);
 }
 
-async function onLogout() {
-  try {
-    await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token.value}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' })
-    });
-  } catch {}
+function onLogout() {
+  apiLogout();
   token.value = '';
   authenticated.value = false;
-  localStorage.removeItem('tv_token');
 }
 </script>

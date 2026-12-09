@@ -64,6 +64,7 @@
 
 <script setup>
 import { ref, watch, onMounted } from 'vue';
+import { apiGetVersions, apiRestoreVersion, apiGetTools, apiSaveTools } from '../lib/api.js';
 
 const props = defineProps({ modelValue: Boolean, token: String });
 const emit = defineEmits(['update:modelValue', 'restored']);
@@ -76,52 +77,36 @@ const restoring = ref(null);
 watch(() => props.modelValue, v => { dialog.value = v; if (v) loadVersions(); });
 watch(dialog, v => emit('update:modelValue', v));
 
-onMounted(() => { if (props.token) loadVersions(); });
+onMounted(() => { loadVersions(); });
 
-async function loadVersions() {
-  const res = await fetch('/api/versions', {
-    headers: { 'Authorization': `Bearer ${props.token}` }
-  });
-  const data = await res.json();
+function loadVersions() {
+  const data = apiGetVersions();
   if (data.ok) versions.value = data.versions || [];
 }
 
-async function createSnapshot() {
+function createSnapshot() {
   creating.value = true;
   try {
-    const res = await fetch('/api/versions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${props.token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ action: 'create', description: '手动快照' })
-    });
-    const data = await res.json();
-    if (data.ok) {
+    const cur = apiGetTools();
+    if (cur.ok) {
+      apiSaveTools(cur.tools);
       alert('快照创建成功！');
-      await loadVersions();
+      loadVersions();
     }
   } finally { creating.value = false; }
 }
 
-async function restore(v) {
-  if (!confirm(`确定恢复到 ${formatTime(v.timestamp)} 的状态？当前数据会被覆盖（恢复操作本身也会创建快照）。`)) return;
+function restore(v) {
+  if (!confirm(`确定恢复到 ${formatTime(v.timestamp)} 的状态？当前数据会被覆盖。`)) return;
   restoring.value = v.id;
   try {
-    const res = await fetch('/api/versions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${props.token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ action: 'restore', id: v.id })
-    });
-    const data = await res.json();
+    const data = apiRestoreVersion(v.id);
     if (data.ok) {
       alert('已恢复！');
       emit('restored');
       dialog.value = false;
+    } else {
+      alert(data.error || '恢复失败');
     }
   } finally { restoring.value = null; }
 }

@@ -8,7 +8,8 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
-    "start": "node server.js"
+    "start": "node server-v2.js",
+    "postbuild": "echo 'build ok'"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",

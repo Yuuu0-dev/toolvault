@@ -40,6 +40,15 @@
         <v-btn icon @click="showVersionDialog = true" title="版本历史">
           <v-icon>mdi-history</v-icon>
         </v-btn>
+        <v-btn icon @click="showDevicesDialog = true; loadDevices()" title="登录设备">
+          <v-icon>mdi-devices</v-icon>
+        </v-btn>
+        <v-btn icon @click="showPasswordDialog = true" title="改密码">
+          <v-icon>mdi-key-variant</v-icon>
+        </v-btn>
+        <v-btn icon v-if="feishuEnabled" @click="showFeishuDialog = true" title="飞书设置" :color="feishuBound ? 'success' : ''">
+          <v-icon>mdi-wechat</v-icon>
+        </v-btn>
         <v-btn icon @click="$emit('logout')" title="退出">
           <v-icon>mdi-logout</v-icon>
         </v-btn>
@@ -232,11 +241,112 @@
       :token="token"
       @restored="loadData"
     />
+
+    <!-- 设备管理对话框 -->
+    <v-dialog v-model="showDevicesDialog" max-width="620" persistent>
+      <v-card>
+        <v-card-title class="d-flex align-center ga-2">
+          <v-icon color="primary">mdi-devices</v-icon>
+          登录设备管理
+          <v-spacer />
+          <v-chip v-if="feishuBound" color="success" variant="tonal" size="x-small">飞书已绑定</v-chip>
+        </v-card-title>
+        <v-card-text>
+          <div class="text-caption text-medium-emphasis mb-3">
+            共 {{ deviceList.length }} 台设备在线 · 主设备标记为 ⭐ · 当前设备标记为 ▶
+          </div>
+          <v-list>
+            <v-list-item v-for="d in deviceList" :key="d.deviceId" class="py-2">
+              <template #prepend>
+                <v-avatar :color="d.isMain ? 'warning' : 'surface'" size="40" variant="tonal">
+                  <v-icon :color="d.isMain ? 'warning' : 'primary'">{{ d.kind?.startsWith('📱') ? 'mdi-cellphone' : d.kind?.startsWith('🍎') ? 'mdi-laptop-mac' : d.kind?.startsWith('🐧') ? 'mdi-laptop' : 'mdi-monitor' }}</v-icon>
+                </v-avatar>
+              </template>
+              <v-list-item-title class="font-weight-medium">
+                {{ d.label }}
+                <v-icon v-if="d.isCurrent" color="success" size="14" class="ml-1">mdi-play-circle</v-icon>
+                <v-icon v-if="d.isMain" color="warning" size="14" class="ml-1">mdi-star</v-icon>
+              </v-list-item-title>
+              <v-list-item-subtitle>
+                {{ d.sessions }} 个会话 · 活跃 {{ new Date(d.lastActiveAt).toLocaleString() }}
+                <span v-if="d.feishuBound" class="ml-2 text-success">· 飞书绑定</span>
+              </v-list-item-subtitle>
+              <template #append>
+                <v-btn v-if="!d.isMain" icon size="small" title="设为主设备" @click="setMainDevice(d.deviceId)">
+                  <v-icon size="16">mdi-star-outline</v-icon>
+                </v-btn>
+                <v-btn icon size="small" color="error" variant="tonal" title="踢下线" @click="kickDevice(d.deviceId)">
+                  <v-icon size="16">mdi-logout-variant</v-icon>
+                </v-btn>
+              </template>
+            </v-list-item>
+          </v-list>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="showDevicesDialog = false">关闭</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- 改密码对话框 -->
+    <v-dialog v-model="showPasswordDialog" max-width="420">
+      <v-card>
+        <v-card-title class="d-flex align-center ga-2">
+          <v-icon color="primary">mdi-key-variant</v-icon>
+          修改密码
+        </v-card-title>
+        <v-card-text>
+          <v-text-field v-model="pwdOld" label="原密码" type="password" hide-details outlined density="compact" class="mb-3" />
+          <v-text-field v-model="pwdNew" label="新密码" type="password" hide-details outlined density="compact" class="mb-3" />
+          <v-text-field v-model="pwdConfirm" label="确认新密码" type="password" hide-details outlined density="compact" class="mb-3" />
+          <v-alert v-if="pwdMsg" :type="pwdMsgType" variant="tonal" density="compact">{{ pwdMsg }}</v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="showPasswordDialog = false">取消</v-btn>
+          <v-btn color="primary" @click="submitChangePassword">确认修改</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- 飞书设置对话框 -->
+    <v-dialog v-model="showFeishuDialog" max-width="520">
+      <v-card>
+        <v-card-title class="d-flex align-center ga-2">
+          <v-icon color="success">mdi-wechat</v-icon>
+          飞书登录设置
+          <v-spacer />
+          <v-chip v-if="feishuEnabled" color="success" variant="tonal" size="x-small">已启用</v-chip>
+        </v-card-title>
+        <v-card-text>
+          <div class="text-caption text-medium-emphasis mb-3">
+            在飞书开放平台创建「自建应用」后，把 App ID / App Secret 填到这里即可启用飞书一键登录。
+            <div class="mt-1">授权回调地址需添加：<code>https://你的域名/api/auth/feishu/callback</code></div>
+            <div class="mt-1 text-grey">本地测试：<code>http://localhost:3099/api/auth/feishu/callback</code></div>
+          </div>
+          <v-text-field v-model="feishuAppId" label="App ID" outlined density="compact" class="mb-3" placeholder="cli_xxxxxxxxxxxxxxxx" />
+          <v-text-field v-model="feishuAppSecret" label="App Secret" outlined density="compact" class="mb-3" placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" type="password" hide-details />
+          <v-alert v-if="feishuMsg" :type="feishuMsgType" variant="tonal" density="compact" class="mb-3">{{ feishuMsg }}</v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn v-if="feishuEnabled" color="success" variant="tonal" @click="apiFeishuLogin()">立即测试飞书登录</v-btn>
+          <v-btn @click="showFeishuDialog = false">关闭</v-btn>
+          <v-btn color="primary" @click="submitBindFeishu">保存配置</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-app>
 </template>
 
 <script setup>import { ref, computed, onMounted, nextTick, watch, defineAsyncComponent } from 'vue';
 import * as echarts from 'echarts';
+import {
+  apiGetTools, apiSaveTools, apiImportTools, apiGetVersions, apiRestoreVersion,
+  apiGetDevices, apiKickDevice, apiSetMainDevice, apiChangePassword, apiCheckAuth,
+  apiBindFeishu, apiFeishuLogin,
+} from '../lib/api.js';
 const props = defineProps({ token: String });
 defineEmits(['logout']);
 const ToolCard = defineAsyncComponent(() => import('../components/ToolCard.vue'));
@@ -255,6 +365,26 @@ const showAddDialog = ref(false);
 const showImportDialog = ref(false);
 const showVersionDialog = ref(false);
 const editingTool = ref(null);
+// 新增：设备管理
+const showDevicesDialog = ref(false);
+const deviceList = ref([]);
+const currentDeviceId = ref('');
+const mainDeviceId = ref('');
+// 新增：改密码
+const showPasswordDialog = ref(false);
+const pwdOld = ref('');
+const pwdNew = ref('');
+const pwdConfirm = ref('');
+const pwdMsg = ref('');
+const pwdMsgType = ref('info');
+// 新增：飞书
+const showFeishuDialog = ref(false);
+const feishuEnabled = ref(false);
+const feishuBound = ref(false);
+const feishuAppId = ref('');
+const feishuAppSecret = ref('');
+const feishuMsg = ref('');
+const feishuMsgType = ref('info');
 // DOM refs
 const pieChartRef = ref(null);
 const tagChartRef = ref(null);
@@ -262,26 +392,79 @@ const mindmapRef = ref(null);
 let pieChart = null;
 let tagChart = null;
 let mindmapChart = null;
-// API
-async function apiFetch(path, opts = {}) {
- const res = await fetch(`/api${path}`, {
- ...opts,
- headers: {
- 'Authorization': `Bearer ${props.token}`,
- 'Content-Type': 'application/json',
- ...(opts.headers || {})
- }
- });
- return res.json();
-}
+
 async function loadData() {
- const data = await apiFetch('/tools');
+ const data = await apiGetTools();
  if (data.ok) {
- tools.value = data.tools || [];
- categories.value = data.categories || [];
- await nextTick();
- renderCharts();
+   tools.value = data.tools || [];
+   categories.value = data.categories || [];
+   await nextTick();
+   renderCharts();
  }
+}
+
+async function loadAuthStatus() {
+ try {
+   const r = await apiCheckAuth();
+   feishuEnabled.value = !!r.feishuEnabled;
+   feishuBound.value = !!r.feishuBound;
+ } catch {}
+}
+
+async function loadDevices() {
+ try {
+   const r = await apiGetDevices();
+   if (r.ok) {
+     deviceList.value = r.devices;
+     currentDeviceId.value = r.currentDeviceId;
+     mainDeviceId.value = r.mainDeviceId;
+   }
+ } catch {}
+}
+
+async function kickDevice(id) {
+ if (!confirm('确定踢下线这个设备？该设备上的所有登录态将失效。')) return;
+ try {
+   await apiKickDevice(id);
+   await loadDevices();
+ } catch {}
+}
+
+async function setMainDevice(id) {
+ try {
+   await apiSetMainDevice(id);
+   await loadDevices();
+ } catch {}
+}
+
+async function submitChangePassword() {
+ pwdMsg.value = '';
+ if (!pwdOld.value || !pwdNew.value) { pwdMsg.value = '请填写完整'; pwdMsgType.value = 'error'; return; }
+ if (pwdNew.value !== pwdConfirm.value) { pwdMsg.value = '两次新密码不一致'; pwdMsgType.value = 'error'; return; }
+ try {
+   const r = await apiChangePassword(pwdOld.value, pwdNew.value);
+   if (r.ok) {
+     pwdMsg.value = '✓ 密码修改成功'; pwdMsgType.value = 'success';
+     pwdOld.value = ''; pwdNew.value = ''; pwdConfirm.value = '';
+     setTimeout(() => { showPasswordDialog.value = false; pwdMsg.value = ''; }, 1200);
+   } else {
+     pwdMsg.value = r.error || '修改失败'; pwdMsgType.value = 'error';
+   }
+ } catch { pwdMsg.value = '网络错误'; pwdMsgType.value = 'error'; }
+}
+
+async function submitBindFeishu() {
+ feishuMsg.value = '';
+ if (!feishuAppId.value || !feishuAppSecret.value) { feishuMsg.value = '请填写 App ID 和 App Secret'; feishuMsgType.value = 'error'; return; }
+ try {
+   const r = await apiBindFeishu({ appId: feishuAppId.value, appSecret: feishuAppSecret.value });
+   if (r.ok) {
+     feishuMsg.value = '✓ 保存成功，可点下方"立即测试"'; feishuMsgType.value = 'success';
+     feishuEnabled.value = true;
+   } else {
+     feishuMsg.value = '保存失败'; feishuMsgType.value = 'error';
+   }
+ } catch { feishuMsg.value = '网络错误'; feishuMsgType.value = 'error'; }
 }
 // 计算属性
 const countByCategory = computed(() => {
@@ -337,10 +520,13 @@ function openEditDialog(tool) {
 }
 async function onSaveTool(payload) {
  const action = payload.id ? 'update' : 'add';
- const res = await apiFetch('/tools', {
- method: 'POST',
- body: JSON.stringify({ action, ...(action === 'update' ? { id: payload.id, updates: payload } : payload) })
- });
+ let list = [...tools.value];
+ if (action === 'update') {
+ list = list.map(t => t.id === payload.id ? { ...t, ...payload } : t);
+ } else {
+ list.push({ ...payload, id: 't' + Date.now() });
+ }
+ const res = apiSaveTools(list);
  if (res.ok) {
  showAddDialog.value = false;
  editingTool.value = null;
@@ -350,10 +536,8 @@ async function onSaveTool(payload) {
 async function confirmDelete(tool) {
  if (!confirm(`确定删除工具 "${tool.name}"？此操作将创建版本快照，可恢复。`))
  return;
- const res = await apiFetch('/tools', {
- method: 'POST',
- body: JSON.stringify({ action: 'delete', id: tool.id })
- });
+ const list = tools.value.filter(t => t.id !== tool.id);
+ const res = apiSaveTools(list);
  if (res.ok)
  await loadData();
 }
@@ -502,6 +686,7 @@ watch([() => props.token], () => {
 });
 onMounted(() => {
  loadData();
+ loadAuthStatus();
  window.addEventListener('resize', () => {
  pieChart?.resize();
  tagChart?.resize();

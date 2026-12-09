@@ -83,6 +83,7 @@
 
 <script setup>
 import { ref, watch } from 'vue';
+import { apiImportTools } from '../lib/api.js';
 
 const props = defineProps({ modelValue: Boolean, categories: Array, token: String });
 const emit = defineEmits(['update:modelValue', 'imported']);
@@ -156,21 +157,13 @@ function getCatColor(id) { return props.categories.find(c => c.id === id)?.color
 
 function cancel() { dialog.value = false; }
 
-async function doImport() {
+function doImport() {
   if (!preview.value.length) return;
   loading.value = true;
   try {
-    const res = await fetch('/api/tools', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${props.token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ action: 'import', items: preview.value })
-    });
-    const data = await res.json();
+    const data = apiImportTools(preview.value);
     if (data.ok) {
-      alert(`成功导入 ${data.total} 个工具！`);
+      alert(`成功导入 ${data.added} 个工具！`);
       dialog.value = false;
       emit('imported');
     }
