@@ -1,0 +1,28 @@
+## ToolVault v1.0.0 - Pure Frontend
+
+Personal tool management platform.
+
+### LOGIN PASSWORD
+
+```
+tv-login-2024
+```
+
+### Quick Start
+
+1. Download and unzip `ToolVault-v1.0.0-.zip`
+2. Double-click `index.html` in the extracted folder
+3. Login with password: **tv-login-2024**
+
+### Features
+
+- 6 categories / 3 views / Mindmap (ECharts)
+- JSON/CSV import with auto-classification
+- Version snapshots with one-click restore
+- Password protection (SHA256)
+
+### Tech Stack
+
+Vue 3 + Vuetify 3 + ECharts 5 + localStorage + crypto.subtle.sha256
+
+Built with Vite (gzipped ~626 KB, zero backend dependency).

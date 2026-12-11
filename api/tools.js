@@ -1,6 +1,7 @@
 // api/tools.js — 工具 CRUD + 导入 + 搜索
 import { parseBody, ok, fail } from '../lib/respond.js';
-import { extractToken, validateSession, setSecurityHeaders } from '../lib/security.js';
+import { extractToken, setSecurityHeaders } from '../lib/security.js';
+import { validateSession } from '../lib/session.js';
 import { loadDB, saveDB, createSnapshot, generateId, DEFAULT_CATEGORIES } from '../lib/storage.js';
 
 function requireAuth(req) {

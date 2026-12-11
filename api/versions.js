@@ -1,6 +1,7 @@
 // api/versions.js — 版本历史 + 回溯
 import { parseBody, ok, fail } from '../lib/respond.js';
-import { extractToken, validateSession, setSecurityHeaders } from '../lib/security.js';
+import { extractToken, setSecurityHeaders } from '../lib/security.js';
+import { validateSession } from '../lib/session.js';
 import { loadDB, saveDB, loadVersions, restoreSnapshot, createSnapshot } from '../lib/storage.js';
 
 function requireAuth(req) {

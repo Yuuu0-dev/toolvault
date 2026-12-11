@@ -37,7 +37,7 @@ const STATIC_DIR = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 3099);
 const HOST = process.env.HOST || '0.0.0.0';
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { id: 'media', name: '影音', icon: 'mdi-video', color: '#ef4444' },
   { id: 'hardware', name: '硬件', icon: 'mdi-microchip', color: '#f59e0b' },
   { id: 'software', name: '软件', icon: 'mdi-apps', color: '#10b981' },
@@ -45,6 +45,8 @@ const CATEGORIES = [
   { id: 'dev', name: '开发', icon: 'mdi-code-tags', color: '#8b5cf6' },
   { id: 'ai', name: 'AI 工具', icon: 'mdi-robot-outline', color: '#06b6d4' },
 ];
+const CATEGORY_COLORS = ['#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6','#06b6d4','#ec4899','#f97316','#14b8a6','#6366f1'];
+const CATEGORY_ICONS = ['mdi-video','mdi-microchip','mdi-apps','mdi-home','mdi-code-tags','mdi-robot-outline','mdi-gamepad-variant','mdi-book-open','mdi-camera','mdi-music','mdi-shopping','mdi-car','mdi-flight','mdi-food','mdi-medical-bag','mdi-bank','mdi-email','mdi-phone','mdi-calendar','mdi-chart-box'];
 
 const DEFAULT_TOOLS = [
   { id: 't1', name: 'OBS Studio', category: 'media', tags: ['直播','录屏'], link: 'https://obsproject.com', note: '开源直播录屏软件' },
@@ -107,6 +109,7 @@ function ensureInit() {
     });
   }
   if (!fs.existsSync(path.join(DATA_DIR, 'tools.json'))) writeJSON('tools.json', DEFAULT_TOOLS);
+  if (!fs.existsSync(path.join(DATA_DIR, 'categories.json'))) writeJSON('categories.json', DEFAULT_CATEGORIES);
   if (!fs.existsSync(path.join(DATA_DIR, 'sessions.json'))) writeJSON('sessions.json', []);
   if (!fs.existsSync(path.join(DATA_DIR, 'versions.json'))) writeJSON('versions.json', []);
   if (!fs.existsSync(path.join(DATA_DIR, 'devices.json'))) writeJSON('devices.json', []);
@@ -403,7 +406,50 @@ async function route(req, res) {
   if (p === '/api/tools' && req.method === 'GET') {
     const token = (req.headers.authorization || '').replace('Bearer ', '');
     if (!findSession(token)) return sendJSON(res, 401, { ok: false, error: '未登录' });
-    return sendJSON(res, 200, { ok: true, tools: readJSON('tools.json', []), categories: CATEGORIES });
+    return sendJSON(res, 200, { ok: true, tools: readJSON('tools.json', []), categories: readJSON('categories.json', DEFAULT_CATEGORIES) });
+  }
+
+  // ===== Categories (自定义) =====
+  if (p === '/api/categories' && req.method === 'GET') {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!findSession(token)) return sendJSON(res, 401, { ok: false, error: '未登录' });
+    return sendJSON(res, 200, { ok: true, categories: readJSON('categories.json', DEFAULT_CATEGORIES) });
+  }
+
+  if (p === '/api/categories' && req.method === 'POST') {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!findSession(token)) return sendJSON(res, 401, { ok: false, error: '未登录' });
+    const body = await readBody(req);
+    const cats = readJSON('categories.json', DEFAULT_CATEGORIES);
+    if (body.action === 'add' && body.name) {
+      const id = (body.name || '').trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_').replace(/^_+|_+$/g, '') || 'cat_' + Date.now().toString(36);
+      if (cats.find(c => c.id === id)) return sendJSON(res, 400, { ok: false, error: '分类已存在' });
+      const color = body.color || CATEGORY_COLORS[cats.length % CATEGORY_COLORS.length];
+      const icon = body.icon || CATEGORY_ICONS[cats.length % CATEGORY_ICONS.length];
+      const newCat = { id, name: body.name.trim(), icon, color };
+      cats.push(newCat);
+      writeJSON('categories.json', cats);
+      return sendJSON(res, 200, { ok: true, categories: cats });
+    }
+    if (body.action === 'delete' && body.id) {
+      if (DEFAULT_CATEGORIES.find(c => c.id === body.id)) return sendJSON(res, 400, { ok: false, error: '内置分类不可删除' });
+      const tools = readJSON('tools.json', []);
+      const inUse = tools.some(t => t.category === body.id);
+      if (inUse) return sendJSON(res, 400, { ok: false, error: '该分类下还有工具，请先清理' });
+      const filtered = cats.filter(c => c.id !== body.id);
+      writeJSON('categories.json', filtered);
+      return sendJSON(res, 200, { ok: true, categories: filtered });
+    }
+    if (body.action === 'update' && body.id) {
+      const idx = cats.findIndex(c => c.id === body.id);
+      if (idx < 0) return sendJSON(res, 404, { ok: false, error: '分类不存在' });
+      if (body.name) cats[idx].name = body.name.trim();
+      if (body.color) cats[idx].color = body.color;
+      if (body.icon) cats[idx].icon = body.icon;
+      writeJSON('categories.json', cats);
+      return sendJSON(res, 200, { ok: true, categories: cats });
+    }
+    return sendJSON(res, 400, { ok: false, error: 'action 支持 add/delete/update' });
   }
 
   if (p === '/api/tools' && req.method === 'POST') {

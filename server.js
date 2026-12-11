@@ -11,8 +11,9 @@ import { setSecurityHeaders, setCSP, isBot } from './lib/security.js';
 await loadSecrets();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const STATIC_DIR = join(__dirname, 'dist');
-const PORT = Number(process.env.PORT || 3001);
+// 生产部署时 vite 产物在 dist/public/（由 build.sh 拷入）；本地开发时在 dist/ 根
+const STATIC_DIR = join(__dirname, existsSync(join(__dirname, 'public')) ? 'public' : 'dist');
+const PORT = Number(process.env.PORT || 8000);
 
 // 路由表
 const API_ROUTES = {
@@ -167,7 +168,7 @@ async function handleRequest(req, res) {
 
 async function start() {
   await loadApiHandlers();
-  http.createServer(handleRequest).listen(PORT, () => {
+  http.createServer(handleRequest).listen(PORT, '0.0.0.0', () => {
     console.log(`\n🚀 ToolVault server: http://localhost:${PORT}`);
     console.log(`   API: ${[...routeHandlers.keys()].join(', ')}`);
     console.log(`   STATIC: ${existsSync(STATIC_DIR) ? STATIC_DIR : 'dev mode (no dist)'}\n`);

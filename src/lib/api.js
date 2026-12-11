@@ -130,4 +130,19 @@ export async function apiSetMainDevice(deviceId) {
   return api('/api/devices', { method: 'POST', body: JSON.stringify({ action: 'set-main', deviceId }) });
 }
 
+// 自定义分类 API
+export async function apiGetCategories() {
+  const r = await api('/api/categories');
+  return r.ok ? r.categories : CATEGORIES;
+}
+export async function apiAddCategory(name, color, icon) {
+  return api('/api/categories', { method: 'POST', body: JSON.stringify({ action: 'add', name, color, icon }) });
+}
+export async function apiDeleteCategory(id) {
+  return api('/api/categories', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) });
+}
+export async function apiUpdateCategory(id, name, color, icon) {
+  return api('/api/categories', { method: 'POST', body: JSON.stringify({ action: 'update', id, name, color, icon }) });
+}
+
 export { CATEGORIES };

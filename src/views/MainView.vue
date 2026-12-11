@@ -150,6 +150,11 @@
               </div>
             </div>
           </div>
+          <!-- 新增分类按钮 -->
+          <div class="cat-add-btn" @click="showCategoryDialog = true">
+            <v-icon size="16" color="primary">mdi-plus</v-icon>
+            <span>新增分类</span>
+          </div>
 
           <!-- 标签云 -->
           <div class="section-title mt-6">热门标签</div>
@@ -376,6 +381,54 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- 分类管理 Dialog -->
+    <v-dialog v-model="showCategoryDialog" max-width="480" persistent>
+      <v-card>
+        <v-card-title class="d-flex align-center ga-2">
+          <v-icon color="primary">mdi-folder-plus</v-icon>
+          分类管理
+        </v-card-title>
+        <v-card-text>
+          <!-- 添加新分类 -->
+          <div class="d-flex ga-2 mb-4">
+            <v-text-field v-model="newCatName" placeholder="分类名称（如：音乐、游戏）" hide-details density="compact" variant="outlined" class="flex-grow-1" />
+            <v-btn color="primary" @click="addCategory" :disabled="!newCatName.trim()">
+              <v-icon start>mdi-plus</v-icon>添加
+            </v-btn>
+          </div>
+          <!-- 现有分类列表 -->
+          <div class="section-title mb-2">现有分类</div>
+          <div class="cat-manage-list">
+            <div v-for="cat in categories" :key="cat.id" class="cat-manage-item">
+              <div class="cat-manage-left">
+                <div class="cat-icon" :style="{ background: cat.color + '20', color: cat.color }">
+                  <v-icon size="16">{{ cat.icon }}</v-icon>
+                </div>
+                <span class="ml-2">{{ cat.name }}</span>
+              </div>
+              <div class="cat-manage-right">
+                <span class="text-caption text-medium-emphasis mr-3">{{ countByCategory[cat.id] || 0 }} 个</span>
+                <v-btn icon size="small" variant="tonal" color="error"
+                  :disabled="isBuiltinCat(cat.id) || (countByCategory[cat.id] > 0)"
+                  @click="deleteCategory(cat.id)">
+                  <v-icon size="14">mdi-delete</v-icon>
+                </v-btn>
+              </div>
+            </div>
+          </div>
+          <div v-if="catMsg" class="text-caption mt-2" :class="catMsgType === 'error' ? 'text-error' : 'text-success'">{{ catMsg }}</div>
+          <div class="text-caption text-medium-emphasis mt-2">
+            · 内置分类（影音/硬件/软件/日常/开发/AI 工具）不可删除<br>
+            · 正在使用的分类需先清理工具再删除
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="showCategoryDialog = false">关闭</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-app>
 </template>
 
@@ -385,6 +438,7 @@ import {
   apiGetTools, apiSaveTools, apiImportTools, apiGetVersions, apiRestoreVersion,
   apiGetDevices, apiKickDevice, apiSetMainDevice, apiChangePassword, apiCheckAuth,
   apiBindFeishu, apiFeishuLogin,
+  apiGetCategories, apiAddCategory, apiDeleteCategory,
 } from '../lib/api.js';
 const props = defineProps({ token: String });
 defineEmits(['logout']);
@@ -424,6 +478,41 @@ const feishuAppId = ref('');
 const feishuAppSecret = ref('');
 const feishuMsg = ref('');
 const feishuMsgType = ref('info');
+// 分类管理
+const showCategoryDialog = ref(false);
+const newCatName = ref('');
+const catMsg = ref('');
+const catMsgType = ref('info');
+const BUILTIN_CAT_IDS = ['media','hardware','software','daily','dev','ai'];
+function isBuiltinCat(id) { return BUILTIN_CAT_IDS.includes(id); }
+async function addCategory() {
+  const name = newCatName.value.trim();
+  if (!name) return;
+  try {
+    const r = await apiAddCategory(name);
+    if (r.ok) {
+      categories.value = r.categories;
+      newCatName.value = '';
+      catMsg.value = `✓ 添加"${name}"成功`; catMsgType.value = 'success';
+    } else {
+      catMsg.value = r.error || '添加失败'; catMsgType.value = 'error';
+    }
+  } catch { catMsg.value = '网络错误'; catMsgType.value = 'error'; }
+  setTimeout(() => catMsg.value = '', 2500);
+}
+async function deleteCategory(id) {
+  try {
+    const r = await apiDeleteCategory(id);
+    if (r.ok) {
+      categories.value = r.categories;
+      if (activeCategory.value === id) activeCategory.value = 'all';
+      catMsg.value = '✓ 删除成功'; catMsgType.value = 'success';
+    } else {
+      catMsg.value = r.error || '删除失败'; catMsgType.value = 'error';
+    }
+  } catch { catMsg.value = '网络错误'; catMsgType.value = 'error'; }
+  setTimeout(() => catMsg.value = '', 2500);
+}
 // 侧栏状态：桌面用 rail 折叠，移动端用抽屉
 const isMobile = ref(window.innerWidth < 960);
 const sidebarRail = ref(false);      // 桌面折叠态（rail 模式）
@@ -775,6 +864,27 @@ onMounted(() => {
   z-index: 9 !important;
 }
 .side-content { padding: 16px 14px; overflow-y: auto; height: 100%; }
+
+/* 侧栏新增分类按钮 */
+.cat-add-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px; border-radius: 10px; cursor: pointer;
+  border: 1px dashed rgba(99,102,241,0.4);
+  color: #a5b4fc; font-size: 12px; font-weight: 500;
+  margin-top: 4px; margin-bottom: 4px;
+  transition: all 0.2s;
+}
+.cat-add-btn:hover { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.6); }
+
+/* 分类管理 Dialog */
+.cat-manage-list { display: flex; flex-direction: column; gap: 4px; }
+.cat-manage-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border-radius: 8px;
+  background: rgba(17,24,39,0.4);
+}
+.cat-manage-left { display: flex; align-items: center; font-size: 13px; color: #e2e8f0; }
+.cat-manage-right { display: flex; align-items: center; }
 
 /* rail 折叠态 */
 .stats-rail {
