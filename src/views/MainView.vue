@@ -3,8 +3,8 @@
     <!-- 顶栏 -->
     <v-app-bar color="surface" density="compact" height="56" class="top-bar" :elevation="1">
       <div class="bar-left">
-        <v-btn icon @click="sidebarOpen = !sidebarOpen" class="d-block d-md-none">
-          <v-icon>mdi-menu</v-icon>
+        <v-btn icon @click="toggleSidebar" class="sidebar-toggle-btn">
+          <v-icon>{{ isMobile ? 'mdi-menu' : (sidebarRail ? 'mdi-menu-open' : 'mdi-menu') }}</v-icon>
         </v-btn>
         <div class="brand">
           <v-icon color="primary" size="22">mdi-vault-outline</v-icon>
@@ -55,81 +55,120 @@
       </div>
     </v-app-bar>
 
-    <!-- 侧边栏（移动端抽屉） -->
+    <!-- 侧边栏：桌面 rail 可折叠 / 移动端抽屉 -->
     <v-navigation-drawer
-      :model-value="sidebarOpen"
-      @update:model-value="sidebarOpen = $event"
+      :model-value="drawerVisible"
+      @update:model-value="mobileDrawerOpen = $event"
       location="left"
-      width="260"
+      :width="260"
+      :rail="sidebarRail"
+      rail-width="64"
       permanent
+      :temporary="isMobile"
       class="side-bar"
-      :class="{ 'd-none d-md-flex': !sidebarOpen }"
+      app
     >
       <div class="side-content">
-        <!-- 统计卡片 -->
-        <div class="stats-card">
-          <div class="stat-item">
-            <div class="stat-value">{{ tools.length }}</div>
-            <div class="stat-label">工具总数</div>
+        <!-- 折叠态：只留图标 -->
+        <template v-if="sidebarRail">
+          <div class="stats-rail">
+            <div class="rail-stat" title="工具总数">
+              <v-icon size="20" color="primary">mdi-tools</v-icon>
+              <div class="rail-stat-num">{{ tools.length }}</div>
+            </div>
+            <div class="rail-stat" title="分类数">
+              <v-icon size="20" color="primary">mdi-folder</v-icon>
+              <div class="rail-stat-num">{{ categories.length }}</div>
+            </div>
           </div>
-          <div class="stat-divider"></div>
-          <div class="stat-item">
-            <div class="stat-value">{{ categories.length }}</div>
-            <div class="stat-label">分类</div>
-          </div>
-        </div>
-
-        <!-- 分类列表 -->
-        <div class="section-title">分类浏览</div>
-        <div class="cat-list">
+          <div class="rail-divider"></div>
           <div
             v-for="cat in categories"
             :key="cat.id"
-            class="cat-item"
+            class="rail-cat"
             :class="{ active: activeCategory === cat.id }"
+            :title="cat.name"
             @click="activeCategory = cat.id"
           >
-            <div class="cat-icon" :style="{ background: cat.color + '20', color: cat.color }">
-              <v-icon size="18">{{ cat.icon }}</v-icon>
-            </div>
-            <div class="cat-info">
-              <div class="cat-name">{{ cat.name }}</div>
-              <div class="cat-count">{{ countByCategory[cat.id] || 0 }} 个</div>
-            </div>
-            <v-icon size="16" class="cat-arrow">mdi-chevron-right</v-icon>
+            <v-icon size="20" :color="cat.color">{{ cat.icon }}</v-icon>
           </div>
           <div
-            class="cat-item"
+            class="rail-cat"
             :class="{ active: activeCategory === 'all' }"
+            title="全部"
             @click="activeCategory = 'all'"
           >
-            <div class="cat-icon" style="background: rgba(148,163,184,0.2); color: #94a3b8;">
-              <v-icon size="18">mdi-all-inclusive</v-icon>
+            <v-icon size="20" color="#94a3b8">mdi-all-inclusive</v-icon>
+          </div>
+        </template>
+
+        <!-- 展开态：完整内容 -->
+        <template v-else>
+          <!-- 统计卡片 -->
+          <div class="stats-card">
+            <div class="stat-item">
+              <div class="stat-value">{{ tools.length }}</div>
+              <div class="stat-label">工具总数</div>
             </div>
-            <div class="cat-info">
-              <div class="cat-name">全部</div>
-              <div class="cat-count">{{ tools.length }} 个</div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <div class="stat-value">{{ categories.length }}</div>
+              <div class="stat-label">分类</div>
             </div>
           </div>
-        </div>
 
-        <!-- 标签云 -->
-        <div class="section-title mt-6">热门标签</div>
-        <div class="tag-cloud">
-          <v-chip
-            v-for="(tag, i) in topTags"
-            :key="tag.name"
-            size="small"
-            variant="tonal"
-            :color="'primary'"
-            :style="{ fontSize: 11 + Math.min(tag.count, 12) + 'px' }"
-            class="tag-chip"
-            @click="toggleTag(tag.name)"
-            :class="{ activeTag: activeTags.includes(tag.name) }"
-          >
-            {{ tag.name }}
-          </v-chip>
-        </div>
+          <!-- 分类列表 -->
+          <div class="section-title">分类浏览</div>
+          <div class="cat-list">
+            <div
+              v-for="cat in categories"
+              :key="cat.id"
+              class="cat-item"
+              :class="{ active: activeCategory === cat.id }"
+              @click="activeCategory = cat.id"
+            >
+              <div class="cat-icon" :style="{ background: cat.color + '20', color: cat.color }">
+                <v-icon size="18">{{ cat.icon }}</v-icon>
+              </div>
+              <div class="cat-info">
+                <div class="cat-name">{{ cat.name }}</div>
+                <div class="cat-count">{{ countByCategory[cat.id] || 0 }} 个</div>
+              </div>
+              <v-icon size="16" class="cat-arrow">mdi-chevron-right</v-icon>
+            </div>
+            <div
+              class="cat-item"
+              :class="{ active: activeCategory === 'all' }"
+              @click="activeCategory = 'all'"
+            >
+              <div class="cat-icon" style="background: rgba(148,163,184,0.2); color: #94a3b8;">
+                <v-icon size="18">mdi-all-inclusive</v-icon>
+              </div>
+              <div class="cat-info">
+                <div class="cat-name">全部</div>
+                <div class="cat-count">{{ tools.length }} 个</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 标签云 -->
+          <div class="section-title mt-6">热门标签</div>
+          <div class="tag-cloud">
+            <v-chip
+              v-for="(tag, i) in topTags"
+              :key="tag.name"
+              size="small"
+              variant="tonal"
+              :color="'primary'"
+              :style="{ fontSize: 11 + Math.min(tag.count, 12) + 'px' }"
+              class="tag-chip"
+              @click="toggleTag(tag.name)"
+              :class="{ activeTag: activeTags.includes(tag.name) }"
+            >
+              {{ tag.name }}
+            </v-chip>
+          </div>
+        </template>
       </div>
     </v-navigation-drawer>
 
@@ -385,6 +424,28 @@ const feishuAppId = ref('');
 const feishuAppSecret = ref('');
 const feishuMsg = ref('');
 const feishuMsgType = ref('info');
+// 侧栏状态：桌面用 rail 折叠，移动端用抽屉
+const isMobile = ref(window.innerWidth < 960);
+const sidebarRail = ref(false);      // 桌面折叠态（rail 模式）
+const mobileDrawerOpen = ref(false);  // 移动端抽屉开关
+const drawerVisible = computed({
+  get: () => isMobile.value ? mobileDrawerOpen.value : true,
+  set: (v) => { if (isMobile.value) mobileDrawerOpen.value = v; }
+});
+function toggleSidebar() {
+  if (isMobile.value) {
+    mobileDrawerOpen.value = !mobileDrawerOpen.value;
+  } else {
+    sidebarRail.value = !sidebarRail.value;
+  }
+}
+window.addEventListener('resize', () => {
+  const now = window.innerWidth < 960;
+  if (now !== isMobile.value) {
+    isMobile.value = now;
+    if (!now) mobileDrawerOpen.value = false;
+  }
+});
 // DOM refs
 const pieChartRef = ref(null);
 const tagChartRef = ref(null);
@@ -709,10 +770,27 @@ onMounted(() => {
 .bar-right { display: flex; align-items: center; }
 
 .side-bar {
-  background: rgba(17,24,39,0.6) !important;
+  background: rgba(17,24,39,0.95) !important;
   border-right: 1px solid rgba(99,102,241,0.1) !important;
+  z-index: 9 !important;
 }
-.side-content { padding: 16px; }
+.side-content { padding: 16px 14px; overflow-y: auto; height: 100%; }
+
+/* rail 折叠态 */
+.stats-rail {
+  display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 12px 0;
+  margin-bottom: 12px;
+}
+.rail-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rail-stat-num { font-size: 11px; font-weight: 600; color: #a5b4fc; }
+.rail-divider { height: 1px; width: 36px; background: rgba(99,102,241,0.2); margin: 4px auto 12px; }
+.rail-cat {
+  display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 10px; margin: 0 auto 6px;
+  cursor: pointer; transition: all 0.2s;
+}
+.rail-cat:hover { background: rgba(99,102,241,0.12); }
+.rail-cat.active { background: rgba(99,102,241,0.2); box-shadow: inset 0 0 0 1px rgba(99,102,241,0.3); }
 
 .stats-card {
   display: flex;
