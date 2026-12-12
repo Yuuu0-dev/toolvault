@@ -1,0 +1,20 @@
+name: Deploy to Railway on git push
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Railway Deploy Webhook
+        run: |
+          curl -X POST "$RAILWAY_DEPLOY_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d '{"config":{}}'
+        env:
+          RAILWAY_DEPLOY_WEBHOOK: ${{ secrets.RAILWAY_DEPLOY_WEBHOOK }}
+
+      - name: Wait for deployment
+        run: sleep 60
