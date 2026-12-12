@@ -627,7 +627,9 @@ function autoSnapshot(tools, description = 'auto') {
 // ======= 启动 =======
 ensureInit();
 const server = http.createServer((req, res) => route(req, res).catch(e => {
-  console.error('Route error:', e);
+  const log = `[${new Date().toISOString()}] ${req.method} ${req.url}\n${e.stack || e.message}\n---\n`;
+  try { fs.appendFileSync(path.join(DATA_DIR, 'error.log'), log); } catch {}
+  console.error('Route error:', log);
   sendJSON(res, 500, { ok: false, error: 'internal' });
 }));
 server.listen(PORT, HOST, () => {
