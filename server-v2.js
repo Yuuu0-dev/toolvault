@@ -226,11 +226,18 @@ function getDebugInfo() {
 
 // ======= 路由调度 =======
 function readBody(req) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     let b = '';
     req.on('data', c => b += c);
-    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { reject(e); } });
-    req.on('error', reject);
+    req.on('end', () => {
+      if (!b || !b.trim()) { resolve({}); return; }
+      try { resolve(JSON.parse(b.trim())); }
+      catch (e) {
+        console.error('readBody parse FAIL, raw:', JSON.stringify(b.slice(0, 100)));
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
   });
 }
 
