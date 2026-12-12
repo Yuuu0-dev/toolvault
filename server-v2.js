@@ -118,12 +118,19 @@ function ensureInit() {
       feishu: null,
       mainDeviceId: null,
     });
+    console.log('📝 Created fresh config.json with default password');
   } else {
     // 迁移: 老版本用 md5 (32位)，新版本用 sha256 (64位)
-    if (!cfg.passwordHash || cfg.passwordHash.length !== 64 || !/^[a-f0-9]{64}$/i.test(cfg.passwordHash)) {
-      console.log('⚠️ 迁移旧密码 hash → sha256');
+    const h = cfg.passwordHash || '';
+    console.log(`🔍 Config check: hash="${h.slice(0,8)}..." len=${h.length}`);
+    const needsFix = !h || h.length !== 64 || !/^[a-f0-9]{64}$/i.test(h);
+    if (needsFix) {
+      console.log('⚠️ MIGRATING old password hash → sha256("tv-login-2024")');
       cfg.passwordHash = sha256hex('tv-login-2024');
       writeJSON('config.json', cfg);
+      console.log('✅ Migration done');
+    } else {
+      console.log('✅ Password hash OK (sha256)');
     }
   }
   if (!fs.existsSync(path.join(DATA_DIR, 'tools.json'))) writeJSON('tools.json', DEFAULT_TOOLS);
