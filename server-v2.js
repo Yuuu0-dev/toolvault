@@ -22,17 +22,28 @@ process.on('unhandledRejection', (reason) => {
 // ======= 基础配置 =======
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
-// Writable dir: Railway 上 /data 是持久化卷；本地用 ROOT/data
-const RAILWAY_DATA = process.env.RAILWAY_DATA_DIR || process.env.DATA_DIR || '/data';
-const TMP_BASE = process.env.TMPDIR || process.env.TEMP || process.env.TMP || RAILWAY_DATA;
-let DATA_DIR = path.join(TMP_BASE, 'toolvault-data');
-try {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-} catch (e) {
-  console.warn(`⚠️ DATA_DIR=${DATA_DIR} 不可写 (${e.code})，降级到 ROOT/data`);
-  DATA_DIR = path.join(ROOT, 'data');
-  try { if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+// 多级降级: /tmp → /data → TMPDIR → ROOT/data（Trae/Railway/本地全覆盖）
+const DATA_CANDIDATES = [
+  '/tmp/toolvault-data',                              // Trae FunctionWeb /tmp 可写
+  '/data/toolvault-data',                             // Railway 持久化卷
+  path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'toolvault-data'),
+  path.join(process.env.DATA_DIR || '/data', 'toolvault-data'),
+  path.join(ROOT, 'data'),                            // 本地开发兜底
+];
+let DATA_DIR = null;
+for (const candidate of DATA_CANDIDATES) {
+  try {
+    if (!fs.existsSync(candidate)) fs.mkdirSync(candidate, { recursive: true });
+    fs.writeFileSync(path.join(candidate, '.write_test'), 'ok');
+    fs.unlinkSync(path.join(candidate, '.write_test'));
+    DATA_DIR = candidate;
+    break;
+  } catch (e) {
+    console.warn(`⚠️ ${candidate} 不可写 (${e.code})，尝试下一个`);
+  }
 }
+if (!DATA_DIR) { console.error('💥 无可用可写目录！'); process.exit(1); }
+console.log(`📁 DATA_DIR=${DATA_DIR}`);
 const STATIC_DIR = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 3099);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -198,7 +209,6 @@ function revokeDeviceSessions(deviceId) {
 
 // ======= DEBUG ENDPOINT =======
 function getDebugInfo() {
-  const crypto = await import('crypto');
   return {
     ok: true,
     node: process.version,
