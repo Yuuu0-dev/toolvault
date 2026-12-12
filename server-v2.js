@@ -115,9 +115,16 @@ function ensureInit() {
   if (!cfg) {
     writeJSON('config.json', {
       passwordHash: sha256hex('tv-login-2024'),
-      feishu: null, // { appId, appSecret }  未配置时禁用飞书登录
+      feishu: null,
       mainDeviceId: null,
     });
+  } else {
+    // 迁移: 老版本用 md5 (32位)，新版本用 sha256 (64位)
+    if (!cfg.passwordHash || cfg.passwordHash.length !== 64 || !/^[a-f0-9]{64}$/i.test(cfg.passwordHash)) {
+      console.log('⚠️ 迁移旧密码 hash → sha256');
+      cfg.passwordHash = sha256hex('tv-login-2024');
+      writeJSON('config.json', cfg);
+    }
   }
   if (!fs.existsSync(path.join(DATA_DIR, 'tools.json'))) writeJSON('tools.json', DEFAULT_TOOLS);
   if (!fs.existsSync(path.join(DATA_DIR, 'categories.json'))) writeJSON('categories.json', DEFAULT_CATEGORIES);
