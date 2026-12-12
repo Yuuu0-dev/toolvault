@@ -140,7 +140,7 @@ function createSession(req, loginType = 'password', feishuUid = null) {
   const cfg = readJSON('config.json', {});
   const devInfo = makeDeviceLabel(req);
 
-  const deviceId = crypto.createHash('md5').update(devInfo.ua + '|' + devInfo.ip + '|' + loginType).digest('hex');
+  const deviceId = crypto.createHash('sha256').update(devInfo.ua + '|' + devInfo.ip + '|' + loginType + '|toolvault').digest('hex').slice(0, 24);
   const existingDevice = devices.find(d => d.deviceId === deviceId);
 
   const session = {
@@ -607,16 +607,21 @@ function autoClassify(name, desc = '') {
 }
 
 function autoSnapshot(tools, description = 'auto') {
-  const versions = readJSON('versions.json', []);
-  versions.unshift({
-    id: 's' + Date.now().toString(36),
-    timestamp: Date.now(),
-    description,
-    toolsCount: tools.length,
-    dbSnapshot: tools,
-  });
-  if (versions.length > 50) versions.pop();
-  writeJSON('versions.json', versions);
+  try {
+    const versions = readJSON('versions.json', []);
+    versions.unshift({
+      id: 's' + Date.now().toString(36),
+      timestamp: Date.now(),
+      description,
+      toolsCount: tools.length,
+      dbSnapshot: tools,
+    });
+    if (versions.length > 20) versions.pop(); // Railway 上 50 个太大，降到 20
+    writeJSON('versions.json', versions);
+  } catch (e) {
+    // 快照失败不阻塞主流程（save/import 仍要成功）
+    console.warn('autoSnapshot failed:', e.message);
+  }
 }
 
 // ======= 启动 =======
