@@ -133,8 +133,20 @@ function ensureInit() {
       console.log('✅ Password hash OK (sha256)');
     }
   }
-  if (!fs.existsSync(path.join(DATA_DIR, 'tools.json'))) writeJSON('tools.json', DEFAULT_TOOLS);
-  if (!fs.existsSync(path.join(DATA_DIR, 'categories.json'))) writeJSON('categories.json', DEFAULT_CATEGORIES);
+  // 从同目录 seed-1000.json 读取初始数据（如果存在）
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const seedFile = path.join(__dirname, 'seed-1000.json');
+  let seedCategories = null, seedTools = null;
+  try {
+    if (fs.existsSync(seedFile)) {
+      const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
+      seedCategories = seed.categories || null;
+      seedTools = seed.tools || null;
+      console.log(`🌱 Loaded seed: ${(seedTools||[]).length} tools, ${(seedCategories||[]).length} categories`);
+    }
+  } catch (e) { console.warn('⚠️ seed file read fail:', e.message); }
+  if (!fs.existsSync(path.join(DATA_DIR, 'tools.json'))) writeJSON('tools.json', seedTools || DEFAULT_TOOLS);
+  if (!fs.existsSync(path.join(DATA_DIR, 'categories.json'))) writeJSON('categories.json', seedCategories || DEFAULT_CATEGORIES);
   if (!fs.existsSync(path.join(DATA_DIR, 'sessions.json'))) writeJSON('sessions.json', []);
   if (!fs.existsSync(path.join(DATA_DIR, 'versions.json'))) writeJSON('versions.json', []);
   if (!fs.existsSync(path.join(DATA_DIR, 'devices.json'))) writeJSON('devices.json', []);
