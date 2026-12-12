@@ -195,6 +195,25 @@ function revokeDeviceSessions(deviceId) {
   writeJSON('sessions.json', sessions);
 }
 
+
+// ======= DEBUG ENDPOINT =======
+function getDebugInfo() {
+  const crypto = await import('crypto');
+  return {
+    ok: true,
+    node: process.version,
+    platform: process.platform,
+    DATA_DIR: DATA_DIR,
+    dataDirExists: fs.existsSync(DATA_DIR),
+    dataDirWritable: (() => { try { fs.writeFileSync(path.join(DATA_DIR, '.write_test'), 'ok'); fs.unlinkSync(path.join(DATA_DIR, '.write_test')); return true; } catch(e) { return false; } })(),
+    files: fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR) : [],
+    configExists: fs.existsSync(path.join(DATA_DIR, 'config.json')),
+    configHash: (() => { try { const c = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'config.json'), 'utf8')); return c.passwordHash ? c.passwordHash.slice(0,16)+'...' : 'NO HASH'; } catch(e) { return 'ERR: '+e.message; } })(),
+    expectedHash: crypto.createHash('sha256').update('tv-login-2024').digest('hex').slice(0,16)+'...',
+    port: PORT,
+  };
+}
+
 // ======= 路由调度 =======
 function readBody(req) {
   return new Promise((resolve, reject) => {
